@@ -51,7 +51,7 @@ suppressPackageStartupMessages({
   library(DHARMa)
 })
 
-WORK_DIR <- "C:/Users/swant/Desktop/Antigravity/Phenologies/Paper1_Methids_GAMM_v3"
+WORK_DIR <- ""
 if (dir.exists(WORK_DIR)) setwd(WORK_DIR)
 
 # ==============================================================================
