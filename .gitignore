@@ -1,0 +1,9 @@
+# R temporary and session files
+.Rhistory
+.RDataTmp
+.Rproj.user/
+Rplots.pdf
+
+# OS metadata
+.DS_Store
+Thumbs.db
