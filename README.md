@@ -1,6 +1,6 @@
 # Reconstructing Phenological Curves Along Spatial and Meteorological Gradients from Patchy Seasonal Sampling Data
 
-Companion R workflow and data repository for the *Methods in Ecology and Evolution* (*Workflow article*) submission:
+Companion R workflow and data repository for the Manuscript:
 
 > **Reconstructing phenological curves along spatial and meteorological gradients from patchy seasonal sampling data**
 
