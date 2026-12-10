@@ -2,14 +2,15 @@
 # 01_Simulation_Benchmark.R
 # MONTE CARLO SIMULATION BENCHMARK: STANDARD GAMMs VS. TWO-STAGE REGULARIZATION
 # ==============================================================================
-# Target Journal: Methods in Ecology and Evolution (Workflows)
+# Target Journal: Methods in Ecology and Evolution (Workflow article; Section 3.1)
 #
 # Purpose:
-#   1. Simulates multi-site, multi-year bi-weekly trap count networks (L = 25 sites,
-#      Y = 6 years, M = 150 site-years) across a 3 x 3 x 3 x 4 factorial design:
+#   1. Simulates multi-location, multi-year bi-weekly seasonal sampling networks
+#      (L = 25 locations, A = 6 years, M = 150 location-years) across a
+#      3 x 3 x 3 x 4 factorial design:
 #        - 3 Phenological Curve Types: Unimodal, Bimodal, and Winter-Active
-#        - 3 Single Reference Site-Year Positions: north-cold, mean, south-warm
-#        - 3 Unmonitored Winter Gap Durations: 60 d, 140 d, and 180 d
+#        - 3 Single Reference Location-Year Positions: north-cold, mean, south-warm
+#        - 3 Unsampled Winter Gap Durations: 60 d, 140 d, and 180 d
 #        - 4 Candidate GAMM Strategies: Unanchored, Single-Stage (1 Ref),
 #          Two-Stage Regularized (w = 0.5), and Hard Zero-Padding
 #   2. Exports the tabular benchmark summary ("Table_S2_Simulation_Summary.csv")
@@ -687,7 +688,7 @@ method_map <- c(
   "Ground Truth"    = "Ground Truth",
   "Proposed_2Stage" = "Two-Stage Regularized",
   "SingleRef_1SY"   = "Single-Stage (1 Ref)",
-  "Unanchored"      = "Standard Unanchored",
+  "Unanchored"      = "Unanchored",
   "ZeroPad"         = "Hard Zero-Padding"
 )
 
@@ -696,7 +697,7 @@ cols_curves <- c(
   "Ground Truth"          = "#000000",
   "Two-Stage Regularized" = "#CC3311",
   "Single-Stage (1 Ref)"  = "#0072B2",
-  "Standard Unanchored"   = "#E69F00",
+  "Unanchored"          = "#E69F00",
   "Hard Zero-Padding"     = "#009E73"
 )
 
@@ -704,7 +705,7 @@ ltys_curves <- c(
   "Ground Truth"          = "solid",
   "Two-Stage Regularized" = "solid",
   "Single-Stage (1 Ref)"  = "dashed",
-  "Standard Unanchored"   = "dotdash",
+  "Unanchored"          = "dotdash",
   "Hard Zero-Padding"     = "dotted"
 )
 
@@ -712,7 +713,7 @@ lwds_curves <- c(
   "Ground Truth"          = 0.90,
   "Two-Stage Regularized" = 0.85,
   "Single-Stage (1 Ref)"  = 0.72,
-  "Standard Unanchored"   = 0.72,
+  "Unanchored"          = 0.72,
   "Hard Zero-Padding"     = 0.75
 )
 
@@ -722,7 +723,7 @@ shapes_curves <- c(
   "Ground Truth"          = NA,
   "Two-Stage Regularized" = 16,
   "Single-Stage (1 Ref)"  = 17,
-  "Standard Unanchored"   = 15,
+  "Unanchored"          = 15,
   "Hard Zero-Padding"     = 18
 )
 

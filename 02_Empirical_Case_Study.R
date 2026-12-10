@@ -1,36 +1,38 @@
 # ==============================================================================
 # 02_Empirical_Case_Study.R
-# EMPIRICAL CASE STUDY: RESTORING PHENOLOGICAL CURVES ALONG LATITUDINAL AND
-# METEOROLOGICAL GRADIENTS IN UK ECN CARABID BEETLES
+# WORKED EMPIRICAL ILLUSTRATION ACROSS THREE CONTRASTING DATA REGIMES
+# (Section 3.2 & Appendix S5: Reconstructing Phenological Curves Along Spatial
+#  and Meteorological Gradients from Patchy Seasonal Sampling Data)
 # ==============================================================================
-# Target Journal: Methods in Ecology and Evolution (Workflows)
+# Target Journal: Methods in Ecology and Evolution (Workflow article)
 #
-# Key Methodological Features & Revisions Implemented in v0.3.0:
+# Key Methodological Features Implemented (Modules 1-4; Y_j >= 0 responses):
 #   1. Module 1 (Section 2.1):
 #      - Explicit leap-year clamping (DOY = pmin(365L, yday(...))) across both
-#        trapping midpoints and meteorological grids to prevent silent NA drops
+#        sampling midpoints and meteorological grids to prevent silent NA drops
 #        or cyclic spline knot-boundary truncation on December 31 of leap years.
-#      - Sequential three-step pre-processing: (i) filter site-years by
-#        N_{l,y} >= N_min (default 10, with automated N_min in {3, 5, 10}
-#        sensitivity check at cold/northern margins), (ii) identify the
-#        species-level systematic network gap D_gap^spec (<5% active coverage),
-#        and (iii) evaluate residual unmonitored gaps G_{res,l,y} <= 60 d
-#        outside D_gap^spec across spatial and climatic gradients.
+#      - Sequential three-step pre-processing: (i) filter location-years by
+#        sample sufficiency Y_{l,a} >= Y_min (default 10 for counts, with
+#        automated sensitivity check across {3, 5, 10} in Appendix S1),
+#        (ii) identify the observation-series systematic gap D_gap^obs (<5% active
+#        coverage), and (iii) evaluate residual unsampled gaps G_{res,l,a}
+#        outside D_gap^obs across spatial and climatic gradients.
 #   2. Module 2 (Section 2.2):
 #      - Stage 2a pools all qualifying continuous year-round reference series
-#        (>= 365 d, internal gaps <= 30 d, TotalN >= 10), includes random
-#        intercepts across pooled reference series/subsites when multiple
-#        reference runs exist, and defines the physical detection threshold
-#        tau_det via the 2nd catch-weighted percentile Q_{0.02}^{(w)} of
-#        positive reference captures with continuous soft-thresholding.
+#        (>= 365 d, internal gaps <= 30 d), includes random intercepts across
+#        pooled reference locations/runs when multiple runs exist, and applies
+#        continuous soft-thresholding at a configurable zero-threshold tau_0 >= 0
+#        (`tau_mode` in {"quantile", "fixed", "none"}; customized to the 2nd
+#        response-weighted percentile `tau_mode = "quantile", tau_val = 0.02` in
+#        Appendix S5).
 #      - Stage 2b spaces synthetic prior midpoints at the empirical median
-#        sampling interval (step_d, offset half_d = floor(step_d / 2)), filters
-#        against active_matrix so synthetic intervals never overlap monitored
-#        dates in a site-year, scales the baseline template locally via the
-#        closed-form Poisson quasi-MLE ratio (kappa_hat = sum(N) / sum(Effort * p_base)),
-#        injects continuous Tweedie expected priors (w_j = 0.5), and propagates
-#        Stage 2a/2b uncertainty across M_imp = 50 smooth log-link Gaussian
-#        posterior draws beta_base^(m) ~ N(beta_hat_base, V_hat_base).
+#        sampling cadence (step_d, offset half_d = floor(step_d / 2)), filters
+#        against active_matrix so synthetic intervals never overlap sampled
+#        dates in a location-year, scales the baseline template locally via the
+#        closed-form mean-matching / quasi-likelihood ratio
+#        (kappa_hat = sum(Y) / sum(Effort * p_base)), injects continuous Tweedie
+#        priors (w_j = 0.5), and propagates Stage 2a/2b uncertainty across
+#        M_imp = 50 log-link Gaussian draws beta_base^(m) ~ N(beta_hat_base, V_hat_base).
 #   3. Module 3 (Section 2.3):
 #      - Documents standardization of daily meteorological predictors across the
 #        complete balanced station x year meteorological grid with a seasonal
@@ -92,7 +94,7 @@ if (!file.exists("Phenology_Pipeline_Data.RData")) {
 }
 load("Phenology_Pipeline_Data.RData")
 
-#' Reference Implementation of Module 3 Daily Network Standardization (Eq. 7)
+#' Reference Implementation of Module 3 Daily Network Standardization (Eq. 6)
 #' Computes network-wide mean and standard deviation across the complete
 #' balanced station x year meteorological grid on each calendar day d in 1:365,
 #' clamping leap-year DOY = 366 to 365 and regularizing the denominator via
@@ -183,7 +185,7 @@ find_continuous_runs <- function(df, start_col = "OpenDate", end_col = "CloseDat
   return(candidate_intervals)
 }
 
-#' Catch-Weighted Quantile for Stage 2a Detection Threshold tau_det (Eq. 3)
+#' Catch-Weighted Quantile Helper for Data-Driven Stage 2a Zero-Threshold tau_0 (Sec. 4.1)
 wtd_quantile <- function(x, w, prob = 0.01) {
   ord <- order(x)
   x_s <- x[ord]
@@ -259,7 +261,9 @@ in_convex_hull_2d <- function(pt_x, pt_y, hull_x, hull_y) {
 # ==============================================================================
 run_phenology_workflow <- function(sp_name, sp_short, raw_ecn_df,
                                    external_df = NULL, model_type = "dual",
-                                   n_min = 10, m_imp = 50) {
+                                   n_min = 10, m_imp = 50,
+                                   tau_mode = c("quantile", "fixed", "none"),
+                                   tau_val = 0.02) {
 
   cat(sprintf("\n==================================================================\n"))
   cat(sprintf("Executing Workflow for: %s (%s-tensor configuration)\n", sp_name, model_type))
@@ -412,7 +416,11 @@ run_phenology_workflow <- function(sp_name, sp_short, raw_ecn_df,
   pred_grid$lwr_raw <- exp(eta_base - 1.96 * se_base)
   pred_grid$upr_raw <- exp(eta_base + 1.96 * se_base)
 
-  # 2nd catch-weighted percentile detection threshold tau_det (Equation 3)
+  # Configurable Stage 2a zero-threshold tau_0 >= 0 (Sec. 2.2 & Sec. 4.1):
+  #   "quantile": catch-weighted percentile q = tau_val of positive reference rates (case study: q = 0.02)
+  #   "fixed"   : user-specified unit-effort rate threshold tau_0 = tau_val (e.g., 2e-5)
+  #   "none"    : no zero-thresholding (tau_0 = 0), retaining positive log-link rates across all 365 days
+  tau_mode <- match.arg(tau_mode)
   df_pos <- df_base %>% filter(N > 0)
   nd_pos <- data.frame(
     DOY         = df_pos$DOY,
@@ -422,10 +430,16 @@ run_phenology_workflow <- function(sp_name, sp_short, raw_ecn_df,
   )
   X_pos <- predict(baseline_gam, newdata = nd_pos, type = "lpmatrix")
   if (length(re_cols_b) > 0) X_pos[, re_cols_b] <- 0
-  pos_lambda     <- as.numeric(exp(X_pos %*% coef(baseline_gam)))
-  phys_threshold <- wtd_quantile(pos_lambda, df_pos$N, prob = 0.02)
+  if (tau_mode == "quantile") {
+    pos_lambda     <- as.numeric(exp(X_pos %*% coef(baseline_gam)))
+    phys_threshold <- wtd_quantile(pos_lambda, df_pos$N, prob = tau_val)
+  } else if (tau_mode == "fixed") {
+    phys_threshold <- max(0, as.numeric(tau_val))
+  } else {
+    phys_threshold <- 0
+  }
 
-  # Continuous soft-thresholding at tau_det prevents step discontinuities at gap edges
+  # Continuous soft-thresholding at tau_0 prevents step discontinuities at gap edges (Equation 3)
   pred_grid$fit    <- pmax(0, pred_grid$fit_raw - phys_threshold)
   template_density <- pred_grid$fit / sum(pred_grid$fit)
 
@@ -435,8 +449,14 @@ run_phenology_workflow <- function(sp_name, sp_short, raw_ecn_df,
   beta_base_draws <- mgcv::rmvn(m_imp, coef(baseline_gam), V_base)
   template_draws  <- apply(beta_base_draws, 1, function(b_vec) {
     lam_d  <- as.numeric(exp(X_base_365 %*% b_vec))
-    pos_d  <- as.numeric(exp(X_pos %*% b_vec))
-    tau_d  <- wtd_quantile(pos_d, df_pos$N, prob = 0.02)
+    if (tau_mode == "quantile") {
+      pos_d <- as.numeric(exp(X_pos %*% b_vec))
+      tau_d <- wtd_quantile(pos_d, df_pos$N, prob = tau_val)
+    } else if (tau_mode == "fixed") {
+      tau_d <- max(0, as.numeric(tau_val))
+    } else {
+      tau_d <- 0
+    }
     lam_tr <- pmax(0, lam_d - tau_d)
     if (sum(lam_tr) > 0) lam_tr / sum(lam_tr) else template_density
   })
@@ -925,7 +945,7 @@ run_phenology_workflow <- function(sp_name, sp_short, raw_ecn_df,
     J_emp                    = j_emp,
     J_prior                  = j_prior,
     Baseline_Template_Source = baseline_source,
-    Tau_Det_2ndPct_UnitEff   = signif(phys_threshold, 4),
+    Tau_0_UnitEff            = signif(phys_threshold, 4),
     Median_Interval_Step_d   = step_d,
     Flagged_Gap_Windows      = gap_summary_str,
     Pct_ResGap_le60d         = pct_res_le60,
@@ -1054,7 +1074,9 @@ res_pm <- run_phenology_workflow(
   sp_name      = "Pterostichus madidus",
   sp_short     = "PM",
   raw_ecn_df   = ecn_species_data$Pterostichus_madidus,
-  model_type   = "dual"
+  model_type   = "dual",
+  tau_mode     = "quantile",
+  tau_val      = 0.02
 )
 
 res_nb <- run_phenology_workflow(
@@ -1062,14 +1084,18 @@ res_nb <- run_phenology_workflow(
   sp_short     = "NB",
   raw_ecn_df   = ecn_species_data$Notiophilus_biguttatus,
   external_df  = wijster_nb,
-  model_type   = "dual"
+  model_type   = "dual",
+  tau_mode     = "quantile",
+  tau_val      = 0.02
 )
 
 res_cm <- run_phenology_workflow(
   sp_name      = "Calathus micropterus",
   sp_short     = "CM",
   raw_ecn_df   = ecn_species_data$Calathus_micropterus,
-  model_type   = "single"
+  model_type   = "single",
+  tau_mode     = "quantile",
+  tau_val      = 0.02
 )
 
 # ==============================================================================
@@ -1122,15 +1148,19 @@ draw_key_gap_box <- function(data, params, size) {
   f_val <- if (!is.null(data$fill)) data$fill else "#FEFEFE"
   if (is.na(f_val) || f_val == "white" || f_val == "#FEFEFE") {
     grid::grobTree(
-      grid::rectGrob(gp = grid::gpar(col = "grey30", fill = "white", lwd = 0.55)),
-      grid::segmentsGrob(x0 = grid::unit(c(0, 0, 0.35), "npc"),
-                         y0 = grid::unit(c(0.35, 0, 0), "npc"),
-                         x1 = grid::unit(c(0.65, 1, 1), "npc"),
-                         y1 = grid::unit(c(1, 1, 0.65), "npc"),
-                         gp = grid::gpar(col = "grey25", lwd = 0.6))
+      grid::rectGrob(x = 0.5, y = 0.5,
+                     width = grid::unit(1, "snpc"), height = grid::unit(1, "snpc"),
+                     gp = grid::gpar(col = "grey25", fill = "white", lwd = 0.6)),
+      grid::segmentsGrob(x0 = grid::unit(0.5, "npc") + grid::unit(c(-0.5, -0.5, -0.15), "snpc"),
+                         y0 = grid::unit(0.5, "npc") + grid::unit(c(-0.15, -0.5, -0.5), "snpc"),
+                         x1 = grid::unit(0.5, "npc") + grid::unit(c(0.15, 0.5, 0.5), "snpc"),
+                         y1 = grid::unit(0.5, "npc") + grid::unit(c(0.5, 0.5, 0.15), "snpc"),
+                         gp = grid::gpar(col = "grey20", lwd = 0.65))
     )
   } else {
-    grid::rectGrob(gp = grid::gpar(col = "grey35", fill = f_val, lwd = 0.55))
+    grid::rectGrob(x = 0.5, y = 0.5,
+                   width = grid::unit(1, "snpc"), height = grid::unit(1, "snpc"),
+                   gp = grid::gpar(col = "grey25", fill = f_val, lwd = 0.6))
   }
 }
 
@@ -1149,11 +1179,12 @@ pub_theme <- theme_classic(base_size = 9.5) +
     plot.margin       = margin(6, 8, 4, 8)
   )
 
+# Sort ECN sites along Latitude from South (RowID = 1, bottom) to North (RowID = max, top)
 all_sy_pm <- pm_info$dat %>%
   group_by(Site, SubSite, Year) %>%
-  summarize(TotalN = sum(N), .groups = "drop") %>%
+  summarize(TotalN = sum(N), Latitude = first(Latitude), .groups = "drop") %>%
   mutate(Pass = TotalN >= 10) %>%
-  arrange(desc(Site), SubSite, Year) %>%
+  arrange(Latitude, desc(Site), SubSite, Year) %>%
   mutate(RowID = row_number())
 
 n_rows_pm <- nrow(all_sy_pm)
@@ -1362,7 +1393,7 @@ p_3c <- ggplot() +
   geom_point(data = df_pts_3c, aes(x = DOY, y = CPUE, shape = PointType, color = PointType),
              size = 1.9, stroke = 0.75) +
   scale_fill_manual(name = NULL,
-                    values = c("Data gap" = "grey82", "Flagged gap" = "#FEFEFE"),
+                    values = c("Data gap" = "grey78", "Flagged gap" = "#FEFEFE"),
                     breaks = c("Data gap", "Flagged gap"),
                     guide = guide_legend(order = 1)) +
   scale_linetype_manual(name = NULL, values = c("Template" = "solid"),
@@ -1387,14 +1418,14 @@ p_3c <- ggplot() +
         legend.box.margin = margin(3, 5, 3, 5))
 
 fig3_combined <- p_3a + (p_3b / p_3c) + plot_layout(widths = c(1.22, 1.0))
-ggsave("Figure_3_Pterostichus_madidus_Pipeline.png", fig3_combined, width = 18.2, height = 14.8, units = "cm", dpi = 300)
-ggsave("Figure_3_Pterostichus_madidus_Pipeline.pdf", fig3_combined, width = 18.2, height = 14.8, units = "cm")
-cat("Saved Figure_3_Pterostichus_madidus_Pipeline.png & .pdf\n")
+ggsave("Figure_3_Pterostichus_madidus_Regularization.png", fig3_combined, width = 18.2, height = 14.8, units = "cm", dpi = 300)
+ggsave("Figure_3_Pterostichus_madidus_Regularization.pdf", fig3_combined, width = 18.2, height = 14.8, units = "cm")
+cat("Saved Figure_3_Pterostichus_madidus_Regularization.png & .pdf\n")
 
 # ==============================================================================
-# GENERATE FIGURE 4: NOTIOPHILUS BIGUTTATUS EXTERNAL BASELINE TRANSFER
+# GENERATE FIGURE S4: NOTIOPHILUS BIGUTTATUS EXTERNAL BASELINE TRANSFER (Appendix S5)
 # ==============================================================================
-cat("Generating Figure 4 (Notiophilus biguttatus external Wijster baseline transfer)...\n")
+cat("Generating Figure S4 (Notiophilus biguttatus external Wijster baseline transfer)...\n")
 nb_info <- res_nb$stage2_info
 gaps_nb <- nb_info$global_gaps # DOY 1-76 and 316-365
 
@@ -1510,14 +1541,14 @@ p_4c <- ggplot(df_4c, aes(x = DOY)) +
         legend.box.margin = margin(3, 5, 3, 5))
 
 fig4_combined <- p_4a / p_4b / p_4c
-ggsave("Figure_4_Notiophilus_biguttatus_Transfer.png", fig4_combined, width = 9.8, height = 19.5, units = "cm", dpi = 300)
-ggsave("Figure_4_Notiophilus_biguttatus_Transfer.pdf", fig4_combined, width = 9.8, height = 19.5, units = "cm")
-cat("Saved Figure_4_Notiophilus_biguttatus_Transfer.png & .pdf\n")
+ggsave("Figure_S4_Notiophilus_biguttatus_Transfer.png", fig4_combined, width = 9.8, height = 19.5, units = "cm", dpi = 300)
+ggsave("Figure_S4_Notiophilus_biguttatus_Transfer.pdf", fig4_combined, width = 9.8, height = 19.5, units = "cm")
+cat("Saved Figure_S4_Notiophilus_biguttatus_Transfer.png & .pdf\n")
 
 # ==============================================================================
-# GENERATE FIGURE 5: COMBINED 5-PANEL PLASTICITY FIGURE (Comments 1, 4, 7)
+# GENERATE FIGURE 4: COMBINED 5-PANEL PLASTICITY FIGURE (Section 3.2)
 # ==============================================================================
-cat("Generating Figure 5 (5-panel plasticity figure with separated palettes & calibrated CIs)...\n")
+cat("Generating Figure 4 (5-panel plasticity figure with separated palettes & calibrated CIs)...\n")
 
 empirical_curves <- list(
   PM = res_pm$curves,
@@ -1619,12 +1650,12 @@ fig_combined <- p_a + p_b +
                   heights = c(1, 1, 1, 0.16)
                 )
 
-ggsave("Figure_5_Combined_Plasticity.png", fig_combined, width = 16.5, height = 19.5, units = "cm", dpi = 300)
-ggsave("Figure_5_Combined_Plasticity.pdf", fig_combined, width = 16.5, height = 19.5, units = "cm")
-cat("Saved Figure_5_Combined_Plasticity.png & .pdf\n")
+ggsave("Figure_4_Combined_Plasticity.png", fig_combined, width = 16.5, height = 19.5, units = "cm", dpi = 300)
+ggsave("Figure_4_Combined_Plasticity.pdf", fig_combined, width = 16.5, height = 19.5, units = "cm")
+cat("Saved Figure_4_Combined_Plasticity.png & .pdf\n")
 
 # ==============================================================================
-# GENERATE SUPPLEMENTARY FIGURE S4: 2D JOINT COVARIATE HULL VS. MARGINAL BOX
+# GENERATE SUPPLEMENTARY FIGURE S3: 2D JOINT COVARIATE HULL VS. MARGINAL BOX (Appendix S4.3)
 # ==============================================================================
 cat("Generating Supplementary Figure S3 (2D joint empirical covariate hull vs marginal bounding box)...\n")
 
@@ -1657,8 +1688,8 @@ make_hull_panel <- function(res_obj, tag_label, show_xlab = FALSE, show_ylab = T
                color = "grey20", alpha = 0.75, size = 1.5, shape = 1) +
     geom_point(data = q_pts, aes(x = Latitude, y = W_star, color = Scenario, shape = Scenario),
                size = 3.1, stroke = 0.9) +
-    scale_color_manual(name = "Figure 5 query coordinates:", values = all_pal, drop = FALSE) +
-    scale_shape_manual(name = "Figure 5 query coordinates:", values = all_shp, drop = FALSE) +
+    scale_color_manual(name = "Figure 4 query coordinates:", values = all_pal, drop = FALSE) +
+    scale_shape_manual(name = "Figure 4 query coordinates:", values = all_shp, drop = FALSE) +
     labs(tag = tag_label,
          x = if (show_xlab) "Latitude (°N)" else NULL,
          y = if (show_ylab) "Standardized heat (GDD*_YTD)" else NULL) +
@@ -1693,7 +1724,7 @@ write.csv(table_s3_selection,   "Table_S3_Model_Selection_Summary.csv",      row
 write.csv(table_s4_diagnostics, "Table_S4_Model_Validation_Diagnostics.csv", row.names = FALSE)
 
 # ==============================================================================
-# SEASONAL-WINDOW EXPOSURE SHIFT (May-October: DOY 125-298; Section 4.3)
+# SEASONAL-WINDOW EXPOSURE SHIFT (May-October: DOY 125-298; Section 3.2)
 # ==============================================================================
 win_doys <- 125:298 # Fixed May-October seasonal trapping window (May 5 - Oct 25)
 seasonal_exposure_df <- bind_rows(lapply(names(empirical_curves), function(sp) {
@@ -1727,11 +1758,11 @@ cat("\nSeasonal-Window Exposure (DOY 125-298, May-October):\n")
 print(seasonal_exposure_df)
 
 cat("\n==================================================================\n")
-cat("Pipeline v0.3.0 execution completed!\n")
-cat("Exported: 'Figure_3_Pterostichus_madidus_Pipeline.png' & '.pdf'\n")
-cat("Exported: 'Figure_4_Notiophilus_biguttatus_Transfer.png' & '.pdf'\n")
-cat("Exported: 'Figure_5_Combined_Plasticity.png' & '.pdf'\n")
+cat("Workflow execution completed!\n")
+cat("Exported: 'Figure_3_Pterostichus_madidus_Regularization.png' & '.pdf'\n")
+cat("Exported: 'Figure_4_Combined_Plasticity.png' & '.pdf'\n")
 cat("Exported: 'Figure_S3_Covariate_Hull.png' & '.pdf'\n")
+cat("Exported: 'Figure_S4_Notiophilus_biguttatus_Transfer.png' & '.pdf'\n")
 cat("Exported: 'Table_S3_Model_Selection_Summary.csv'\n")
 cat("Exported: 'Table_S4_Model_Validation_Diagnostics.csv'\n")
 cat("Exported: 'Table_Seasonal_Window_Exposure.csv'\n")

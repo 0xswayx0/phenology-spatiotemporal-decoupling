@@ -1,0 +1,49 @@
+MIT License (Code and Workflow Scripts)
+
+Copyright (c) 2026 The Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+Third-Party Data Licensing and Attribution Notes
+-------------------------------------------------------------------------------
+
+The R workflow scripts (`01_Simulation_Benchmark.R` and `02_Empirical_Case_Study.R`)
+and synthetic simulation data (`Simulation_Benchmark_Data.RData`) are licensed
+under the MIT License above. Empirical datasets compiled inside
+`Phenology_Pipeline_Data.RData` remain subject to the licenses and attribution
+terms of their respective providers:
+
+1. UK Environmental Change Network (ECN) carabid sampling records (1992-2015):
+   Rennie, S., Adamson, J., Anderson, R., Andrews, C., Bater, J., Bayfield, N.
+   et al. (2017). UK environmental change network (ECN) carabid beetle data:
+   1992-2015. NERC Environmental Information Data Centre.
+   https://doi.org/10.5285/8385f864-dd41-410f-b248-028f923cb281
+   (Open Government Licence v3.0).
+
+2. Biological Station Wijster continuous year-round reference series:
+   Gerrits, G. M., Vermeulen, R., & van Klink, R. (2025). Sample event data on
+   ground beetles (Coleoptera, Carabidae) collected by Biological Station
+   Wijster (BSW) in the years 1959, 1961, 1963, 1965 and 1966. Biodiversity
+   Data Journal, 13, e171473. https://doi.org/10.3897/BDJ.13.e171473
+   (Creative Commons Attribution 4.0 International, CC-BY 4.0).
+
+3. Standardized meteorological predictors:
+   Derived from daily station temperature series provided by the Met Office, UK
+   (Crown Copyright, National Meteorological Library and Archive).
